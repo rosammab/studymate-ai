@@ -1,5 +1,6 @@
 
 from pathlib import Path
+
 from rest_framework import serializers
 
 from .models import StudyDocument
@@ -40,7 +41,18 @@ class StudyDocumentSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+    def to_representation(self, instance):
+
+        data = super().to_representation(instance)
+
+        # Avoid sending large extracted text in document lists.
+        if isinstance(self.parent, serializers.ListSerializer):
+            data.pop("extracted_text", None)
+
+        return data
+
     def validate_title(self, value):
+
         value = value.strip()
 
         if not value:
@@ -78,6 +90,7 @@ class StudyDocumentSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
 
         if not validated_data.get("title"):
+
             validated_data["title"] = Path(
                 validated_data["file"].name
             ).stem

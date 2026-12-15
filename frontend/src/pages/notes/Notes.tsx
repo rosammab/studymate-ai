@@ -1,6 +1,12 @@
 
 import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+
 import {
   Plus,
   Search,
@@ -9,6 +15,7 @@ import {
   Trash2,
   X,
   Save,
+  Eye,
 } from "lucide-react";
 
 import {
@@ -29,6 +36,7 @@ const emptyForm: NoteFormData = {
 
 export default function Notes() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -36,7 +44,6 @@ export default function Notes() {
   const [form, setForm] = useState<NoteFormData>(emptyForm);
   const [formError, setFormError] = useState("");
 
-  // Retrieve notes from Django
   const {
     data: notes = [],
     isLoading,
@@ -47,7 +54,6 @@ export default function Notes() {
     queryFn: getNotes,
   });
 
-  // Create note mutation
   const createMutation = useMutation({
     mutationFn: createNote,
     onSuccess: () => {
@@ -59,7 +65,6 @@ export default function Notes() {
     },
   });
 
-  // Update note mutation
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: NoteFormData }) =>
       updateNote(id, data),
@@ -72,7 +77,6 @@ export default function Notes() {
     },
   });
 
-  // Delete note mutation
   const deleteMutation = useMutation({
     mutationFn: deleteNote,
     onSuccess: () => {
@@ -102,6 +106,13 @@ export default function Notes() {
     });
     setFormError("");
     setShowForm(true);
+  };
+
+  // Open the full note details page
+  const handleViewNote = (note: Note) => {
+    navigate(`/notes/${note.id}`, {
+      state: { note },
+    });
   };
 
   const handleChange = (
@@ -158,7 +169,8 @@ export default function Notes() {
     );
   });
 
-  const isSaving = createMutation.isPending || updateMutation.isPending;
+  const isSaving =
+    createMutation.isPending || updateMutation.isPending;
 
   return (
     <div className="notes-page">
@@ -171,7 +183,10 @@ export default function Notes() {
           </p>
         </div>
 
-        <button className="notes-primary-button" onClick={openCreateForm}>
+        <button
+          className="notes-primary-button"
+          onClick={openCreateForm}
+        >
           <Plus size={18} />
           Create Note
         </button>
@@ -265,7 +280,8 @@ export default function Notes() {
         <div className="notes-message">Loading your notes...</div>
       ) : isError ? (
         <div className="notes-message notes-error">
-          {(error as Error).message || "Unable to load notes. Please log in again."}
+          {(error as Error).message ||
+            "Unable to load notes. Please log in again."}
         </div>
       ) : filteredNotes.length === 0 ? (
         <div className="notes-empty">
@@ -278,7 +294,10 @@ export default function Notes() {
           </p>
 
           {!search && (
-            <button className="notes-primary-button" onClick={openCreateForm}>
+            <button
+              className="notes-primary-button"
+              onClick={openCreateForm}
+            >
               <Plus size={18} />
               Create Your First Note
             </button>
@@ -287,7 +306,20 @@ export default function Notes() {
       ) : (
         <div className="notes-grid">
           {filteredNotes.map((note) => (
-            <article className="note-card" key={note.id}>
+            <article
+              className="note-card note-card-clickable"
+              key={note.id}
+              onClick={() => handleViewNote(note)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  handleViewNote(note);
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-label={`View note: ${note.title}`}
+            >
               <div className="note-card-top">
                 <div className="note-card-icon">
                   <FileText size={21} />
@@ -295,7 +327,11 @@ export default function Notes() {
 
                 <div className="note-actions">
                   <button
-                    onClick={() => openEditForm(note)}
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openEditForm(note);
+                    }}
                     aria-label={`Edit ${note.title}`}
                     title="Edit note"
                   >
@@ -303,7 +339,11 @@ export default function Notes() {
                   </button>
 
                   <button
-                    onClick={() => handleDelete(note)}
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handleDelete(note);
+                    }}
                     aria-label={`Delete ${note.title}`}
                     title="Delete note"
                     disabled={deleteMutation.isPending}
@@ -321,7 +361,12 @@ export default function Notes() {
 
               <div className="note-card-footer">
                 <span>
-                  Updated: {new Date(note.updated_at).toLocaleDateString()}
+                  Updated:{" "}
+                  {new Date(note.updated_at).toLocaleDateString()}
+                </span>
+
+                <span className="note-view-hint">
+                  <Eye size={14} /> View details
                 </span>
               </div>
             </article>
