@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 
 import {
   getProgressSummary,
@@ -17,6 +18,9 @@ import {
 } from "../../services/progressService";
 
 export default function Dashboard() {
+  const navigate = useNavigate();
+
+  // Progress summary
   const {
     data: progress,
     isLoading: progressLoading,
@@ -26,6 +30,7 @@ export default function Dashboard() {
     queryFn: getProgressSummary,
   });
 
+  // Recent activities
   const {
     data: activities = [],
     isLoading: activitiesLoading,
@@ -35,9 +40,11 @@ export default function Dashboard() {
     queryFn: getRecentActivities,
   });
 
+  // Weekly progress
   const {
     data: dailyProgress,
     isLoading: dailyLoading,
+    error: dailyError,
   } = useQuery({
     queryKey: ["daily-progress"],
     queryFn: () => getDailyProgress(7),
@@ -49,12 +56,11 @@ export default function Dashboard() {
 
   const weeklyMinutes =
     dailyProgress?.activities.reduce(
-      (total, activity) => total + activity.total_minutes,
+      (total, activity) => total + (activity.total_minutes ?? 0),
       0
     ) ?? 0;
 
-  // Temporary weekly target: 20 hours.
-  // Later we can connect this to the student's actual study goal.
+  // Weekly target: 20 hours
   const weeklyTargetMinutes = 20 * 60;
 
   const weeklyPercentage = Math.min(
@@ -62,37 +68,59 @@ export default function Dashboard() {
     100
   );
 
+  // Dashboard statistics and navigation destinations
   const stats = [
     {
       title: "Study Hours",
       value: totalStudyHours,
       description: "Total learning time",
       icon: Clock,
+      path: "/progress",
     },
     {
       title: "Quizzes Completed",
       value: progress?.total_quizzes ?? 0,
       description: "Total quizzes recorded",
       icon: Brain,
+      path: "/quizzes",
     },
     {
       title: "Flashcards Reviewed",
       value: progress?.total_flashcards_reviewed ?? 0,
       description: "Total cards reviewed",
       icon: Layers,
+      path: "/flashcards",
     },
     {
       title: "Current Streak",
       value: `${progress?.current_streak ?? 0} days`,
       description: "Consecutive study days",
       icon: Flame,
+      path: "/progress",
     },
   ];
 
+  // Navigate when a statistic card is clicked or activated by keyboard
+  const handleCardKeyDown = (
+    event: React.KeyboardEvent<HTMLDivElement>,
+    path: string
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      navigate(path);
+    }
+  };
+
+  // Loading
   if (progressLoading) {
-    return <div className="dashboard-page">Loading dashboard data...</div>;
+    return (
+      <div className="dashboard-page">
+        Loading dashboard data...
+      </div>
+    );
   }
 
+  // Error
   if (progressError) {
     return (
       <div className="dashboard-page">
@@ -102,6 +130,7 @@ export default function Dashboard() {
     );
   }
 
+  // Sort and display latest five activities
   const recentActivities = [...activities]
     .sort(
       (a, b) =>
@@ -112,6 +141,8 @@ export default function Dashboard() {
 
   return (
     <div className="dashboard-page">
+
+      {/* Welcome section */}
       <div className="welcome-section">
         <div>
           <p className="eyebrow">LEARNING OVERVIEW</p>
@@ -122,12 +153,23 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Statistics cards */}
       <div className="stats-grid">
         {stats.map((stat) => {
           const Icon = stat.icon;
 
           return (
-            <div className="stat-card" key={stat.title}>
+            <div
+              className="stat-card"
+              key={stat.title}
+              onClick={() => navigate(stat.path)}
+              onKeyDown={(event) =>
+                handleCardKeyDown(event, stat.path)
+              }
+              role="button"
+              tabIndex={0}
+              aria-label={`Open ${stat.title}`}
+            >
               <div className="stat-top">
                 <div className="stat-icon">
                   <Icon size={22} />
@@ -142,7 +184,10 @@ export default function Dashboard() {
         })}
       </div>
 
+      {/* Learning progress and study statistics */}
       <div className="dashboard-grid">
+
+        {/* Weekly learning progress */}
         <section className="content-card">
           <div className="section-heading">
             <div>
@@ -154,6 +199,8 @@ export default function Dashboard() {
 
           {dailyLoading ? (
             <p>Loading weekly progress...</p>
+          ) : dailyError ? (
+            <p>Unable to load weekly progress.</p>
           ) : (
             <div className="progress-content">
               <div
@@ -170,6 +217,7 @@ export default function Dashboard() {
 
               <div className="progress-details">
                 <h3>Keep going!</h3>
+
                 <p>
                   You studied {(weeklyMinutes / 60).toFixed(1)} hours
                   during the last 7 days.
@@ -178,7 +226,9 @@ export default function Dashboard() {
                 <div className="progress-bar">
                   <div
                     className="progress-fill"
-                    style={{ width: `${weeklyPercentage}%` }}
+                    style={{
+                      width: `${weeklyPercentage}%`,
+                    }}
                   />
                 </div>
 
@@ -190,6 +240,7 @@ export default function Dashboard() {
           )}
         </section>
 
+        {/* Study statistics */}
         <section className="content-card">
           <div className="section-heading">
             <div>
@@ -204,6 +255,7 @@ export default function Dashboard() {
               <strong>Current streak</strong>
               <p>Consecutive days studied</p>
             </div>
+
             <span className="goal-number">
               {progress?.current_streak ?? 0} days
             </span>
@@ -214,6 +266,7 @@ export default function Dashboard() {
               <strong>Longest streak</strong>
               <p>Your personal record</p>
             </div>
+
             <span className="goal-number">
               {progress?.longest_streak ?? 0} days
             </span>
@@ -224,6 +277,7 @@ export default function Dashboard() {
               <strong>Total study time</strong>
               <p>All recorded study sessions</p>
             </div>
+
             <span className="goal-number">
               {totalStudyHours} hrs
             </span>
@@ -231,6 +285,7 @@ export default function Dashboard() {
         </section>
       </div>
 
+      {/* Recent activities */}
       <section className="content-card activity-card">
         <div className="section-heading">
           <div>
@@ -248,15 +303,44 @@ export default function Dashboard() {
           <p>No study activities recorded yet. Start learning!</p>
         ) : (
           recentActivities.map((activity) => (
-            <div className="activity-item" key={activity.id}>
+            <div
+              className="activity-item"
+              key={activity.id}
+              onClick={() =>
+                navigate("/progress", {
+                  state: {
+                    activityId: activity.id,
+                  },
+                })
+              }
+              role="button"
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" ||
+                  event.key === " "
+                ) {
+                  event.preventDefault();
+
+                  navigate("/progress", {
+                    state: {
+                      activityId: activity.id,
+                    },
+                  });
+                }
+              }}
+              aria-label={`View ${activity.activity_type || "study activity"} details`}
+            >
               <div className="activity-icon">
                 <BookOpen size={20} />
               </div>
 
               <div className="activity-info">
                 <strong>
-                  {activity.activity_type.replace("_", " ")}
+                  {(activity.activity_type || "Study activity")
+                    .replace(/_/g, " ")}
                 </strong>
+
                 <span>
                   {activity.count} activity record(s)
                   {" · "}

@@ -1,5 +1,6 @@
 
 import { useEffect, useRef, useState } from "react";
+
 import {
   useMutation,
   useQuery,
@@ -16,6 +17,10 @@ import {
   Loader2,
   Sparkles,
   GraduationCap,
+  FileText,
+  Image as ImageIcon,
+  Download,
+  X,
 } from "lucide-react";
 
 import {
@@ -24,14 +29,46 @@ import {
   getMessages,
   sendMessage,
   deleteConversation,
+  generatePDF,
+  generateImage,
 } from "../../services/aiAssistantService";
 
 import type {
   Conversation,
   ChatMessage,
+  GeneratedArtifactResponse,
 } from "../../services/aiAssistantService";
 
 import "./AIAssistant.css";
+
+// ==========================================
+// ERROR HANDLER
+// ==========================================
+
+const getErrorMessage = (error: unknown): string => {
+  const err = error as {
+    response?: {
+      data?: {
+        error?: string;
+        detail?: string;
+        message?: string;
+      };
+    };
+    message?: string;
+  };
+
+  return (
+    err.response?.data?.error ||
+    err.response?.data?.detail ||
+    err.response?.data?.message ||
+    err.message ||
+    "Something went wrong. Please try again."
+  );
+};
+
+// ==========================================
+// COMPONENT
+// ==========================================
 
 const AIAssistant = () => {
   const queryClient = useQueryClient();
@@ -41,9 +78,18 @@ const AIAssistant = () => {
 
   const [message, setMessage] = useState("");
 
+  const [generatedArtifact, setGeneratedArtifact] =
+    useState<GeneratedArtifactResponse | null>(null);
+
+  const [artifactType, setArtifactType] =
+    useState<"pdf" | "image" | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Fetch all conversations
+  // ==========================================
+  // FETCH CONVERSATIONS
+  // ==========================================
+
   const {
     data: conversations = [],
     isLoading: conversationsLoading,
@@ -53,7 +99,10 @@ const AIAssistant = () => {
     queryFn: getConversations,
   });
 
-  // Fetch messages for the selected conversation
+  // ==========================================
+  // FETCH SELECTED CONVERSATION MESSAGES
+  // ==========================================
+
   const {
     data: messages = [],
     isLoading: messagesLoading,
@@ -63,7 +112,7 @@ const AIAssistant = () => {
     enabled: selectedConversation !== null,
   });
 
-  // Automatically select the first conversation
+  // Select first conversation automatically
   useEffect(() => {
     if (
       selectedConversation === null &&
@@ -73,14 +122,17 @@ const AIAssistant = () => {
     }
   }, [conversations, selectedConversation]);
 
-  // Scroll to the latest message
+  // Scroll to latest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
     });
-  }, [messages]);
+  }, [messages, generatedArtifact]);
 
-  // Create conversation mutation
+  // ==========================================
+  // CREATE CONVERSATION
+  // ==========================================
+
   const createMutation = useMutation({
     mutationFn: () => createConversation(),
 
@@ -90,10 +142,15 @@ const AIAssistant = () => {
       });
 
       setSelectedConversation(conversation.id);
+      setGeneratedArtifact(null);
+      setArtifactType(null);
     },
   });
 
-  // Send message mutation
+  // ==========================================
+  // SEND CHAT MESSAGE
+  // ==========================================
+
   const sendMutation = useMutation({
     mutationFn: ({
       conversationId,
@@ -119,7 +176,36 @@ const AIAssistant = () => {
     },
   });
 
-  // Delete conversation mutation
+  // ==========================================
+  // GENERATE PDF
+  // ==========================================
+
+  const pdfMutation = useMutation({
+    mutationFn: generatePDF,
+
+    onSuccess: (data) => {
+      setGeneratedArtifact(data);
+      setArtifactType("pdf");
+    },
+  });
+
+  // ==========================================
+  // GENERATE IMAGE
+  // ==========================================
+
+  const imageMutation = useMutation({
+    mutationFn: generateImage,
+
+    onSuccess: (data) => {
+      setGeneratedArtifact(data);
+      setArtifactType("image");
+    },
+  });
+
+  // ==========================================
+  // DELETE CONVERSATION
+  // ==========================================
+
   const deleteMutation = useMutation({
     mutationFn: deleteConversation,
 
@@ -138,21 +224,27 @@ const AIAssistant = () => {
     },
   });
 
-  // Create a new chat
+  // ==========================================
+  // HANDLERS
+  // ==========================================
+
+  // New conversation
   const handleNewConversation = () => {
     if (createMutation.isPending) return;
 
     createMutation.mutate();
   };
 
-  // Send message
+  // Normal chat message
   const handleSendMessage = () => {
     const content = message.trim();
 
     if (
       !content ||
       selectedConversation === null ||
-      sendMutation.isPending
+      sendMutation.isPending ||
+      pdfMutation.isPending ||
+      imageMutation.isPending
     ) {
       return;
     }
@@ -163,18 +255,62 @@ const AIAssistant = () => {
     });
 
     setMessage("");
+    setGeneratedArtifact(null);
+    setArtifactType(null);
   };
 
-  // Handle Enter key
+  // Generate PDF
+  const handleGeneratePDF = () => {
+    const prompt = message.trim();
+
+    if (
+      !prompt ||
+      pdfMutation.isPending ||
+      imageMutation.isPending ||
+      sendMutation.isPending
+    ) {
+      return;
+    }
+
+    setGeneratedArtifact(null);
+    setArtifactType("pdf");
+
+    pdfMutation.mutate(prompt);
+  };
+
+  // Generate Image
+  const handleGenerateImage = () => {
+    const prompt = message.trim();
+
+    if (
+      !prompt ||
+      imageMutation.isPending ||
+      pdfMutation.isPending ||
+      sendMutation.isPending
+    ) {
+      return;
+    }
+
+    setGeneratedArtifact(null);
+    setArtifactType("image");
+
+    imageMutation.mutate(prompt);
+  };
+
+  // Enter to send, Shift + Enter for new line
   const handleKeyDown = (
     event: React.KeyboardEvent<HTMLTextAreaElement>
   ) => {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey
+    ) {
       event.preventDefault();
       handleSendMessage();
     }
   };
 
+  // Delete conversation
   const handleDeleteConversation = (
     event: React.MouseEvent<HTMLButtonElement>,
     conversationId: number
@@ -190,23 +326,55 @@ const AIAssistant = () => {
     }
   };
 
+  // Select conversation
+  const handleSelectConversation = (id: number) => {
+    setSelectedConversation(id);
+    setGeneratedArtifact(null);
+    setArtifactType(null);
+  };
+
+  // ==========================================
+  // DERIVED VALUES
+  // ==========================================
+
   const selectedChat = conversations.find(
     (conversation) =>
       conversation.id === selectedConversation
   );
 
+  const isGenerating =
+    pdfMutation.isPending ||
+    imageMutation.isPending;
+
   const isBusy =
     sendMutation.isPending ||
-    createMutation.isPending;
+    createMutation.isPending ||
+    isGenerating;
+
+  const generationError =
+    pdfMutation.isError
+      ? getErrorMessage(pdfMutation.error)
+      : imageMutation.isError
+        ? getErrorMessage(imageMutation.error)
+        : null;
+
+  // ==========================================
+  // UI
+  // ==========================================
 
   return (
     <div className="ai-page">
 
-      {/* Sidebar */}
+      {/* =====================================
+          SIDEBAR
+      ===================================== */}
+
       <aside className="ai-sidebar">
 
         <div className="ai-sidebar-header">
+
           <div className="ai-brand">
+
             <div className="ai-brand-icon">
               <GraduationCap size={24} />
             </div>
@@ -215,6 +383,7 @@ const AIAssistant = () => {
               <h2>StudyMate AI</h2>
               <span>Your study companion</span>
             </div>
+
           </div>
 
           <button
@@ -223,21 +392,29 @@ const AIAssistant = () => {
             disabled={createMutation.isPending}
           >
             {createMutation.isPending ? (
-              <Loader2 size={17} className="ai-spin" />
+              <Loader2
+                size={17}
+                className="ai-spin"
+              />
             ) : (
               <Plus size={17} />
             )}
 
             New Chat
           </button>
+
         </div>
+
+        {/* Conversation history */}
 
         <div className="ai-history">
 
           <h4>RECENT CONVERSATIONS</h4>
 
           {conversationsLoading && (
-            <p className="ai-muted">Loading conversations...</p>
+            <p className="ai-muted">
+              Loading conversations...
+            </p>
           )}
 
           {conversationsError && (
@@ -262,9 +439,10 @@ const AIAssistant = () => {
                   : ""
               }`}
               onClick={() =>
-                setSelectedConversation(conversation.id)
+                handleSelectConversation(conversation.id)
               }
             >
+
               <MessageSquare size={17} />
 
               <span title={conversation.title}>
@@ -284,8 +462,10 @@ const AIAssistant = () => {
               >
                 <Trash2 size={15} />
               </button>
+
             </div>
           ))}
+
         </div>
 
         <div className="ai-sidebar-footer">
@@ -295,10 +475,16 @@ const AIAssistant = () => {
 
       </aside>
 
-      {/* Main chat area */}
+      {/* =====================================
+          MAIN CHAT
+      ===================================== */}
+
       <main className="ai-main">
 
+        {/* Topbar */}
+
         <header className="ai-topbar">
+
           <div>
             <h3>
               {selectedChat?.title || "AI Assistant"}
@@ -309,22 +495,31 @@ const AIAssistant = () => {
               Your personal learning assistant
             </span>
           </div>
+
         </header>
+
+        {/* =====================================
+            CHAT AREA
+        ===================================== */}
 
         <div className="ai-chat-area">
 
-          {/* Empty state */}
+          {/* Welcome screen */}
+
           {selectedConversation === null && (
             <div className="ai-welcome">
+
               <div className="ai-welcome-icon">
                 <Bot size={38} />
               </div>
 
-              <h1>How can I help you study today?</h1>
+              <h1>
+                How can I help you study today?
+              </h1>
 
               <p>
                 Ask questions, understand difficult topics,
-                prepare for exams, or explore new concepts.
+                prepare for exams, or generate study materials.
               </p>
 
               <button
@@ -334,16 +529,21 @@ const AIAssistant = () => {
                 <Plus size={18} />
                 Start a conversation
               </button>
+
             </div>
           )}
 
           {/* Messages */}
+
           {selectedConversation !== null && (
             <div className="ai-messages">
 
               {messagesLoading && (
                 <div className="ai-loading">
-                  <Loader2 className="ai-spin" size={22} />
+                  <Loader2
+                    className="ai-spin"
+                    size={22}
+                  />
                   Loading messages...
                 </div>
               )}
@@ -351,16 +551,20 @@ const AIAssistant = () => {
               {!messagesLoading &&
                 messages.length === 0 && (
                   <div className="ai-welcome ai-welcome-small">
+
                     <div className="ai-welcome-icon">
                       <Bot size={34} />
                     </div>
 
-                    <h1>Start learning with StudyMate AI</h1>
+                    <h1>
+                      Start learning with StudyMate AI
+                    </h1>
 
                     <p>
                       Ask me anything about your studies.
                       I'm here to help!
                     </p>
+
                   </div>
                 )}
 
@@ -373,6 +577,7 @@ const AIAssistant = () => {
                       : "assistant-message"
                   }`}
                 >
+
                   <div className="ai-avatar">
                     {chat.role === "user" ? (
                       <User size={19} />
@@ -382,6 +587,7 @@ const AIAssistant = () => {
                   </div>
 
                   <div className="ai-message-content">
+
                     <span className="ai-message-author">
                       {chat.role === "user"
                         ? "You"
@@ -391,18 +597,23 @@ const AIAssistant = () => {
                     <div className="ai-message-bubble">
                       {chat.content}
                     </div>
+
                   </div>
+
                 </div>
               ))}
 
-              {/* AI typing indicator */}
+              {/* Typing indicator */}
+
               {sendMutation.isPending && (
                 <div className="ai-message-row assistant-message">
+
                   <div className="ai-avatar">
                     <Bot size={20} />
                   </div>
 
                   <div className="ai-message-content">
+
                     <span className="ai-message-author">
                       StudyMate AI
                     </span>
@@ -412,14 +623,15 @@ const AIAssistant = () => {
                       <span></span>
                       <span></span>
                     </div>
+
                   </div>
+
                 </div>
               )}
 
               {sendMutation.isError && (
                 <div className="ai-error-box">
-                  Unable to get an AI response.
-                  Please try sending your message again.
+                  {getErrorMessage(sendMutation.error)}
                 </div>
               )}
 
@@ -428,9 +640,78 @@ const AIAssistant = () => {
             </div>
           )}
 
+          {/* =====================================
+              GENERATION RESULT
+          ===================================== */}
+
+          {generatedArtifact && artifactType && (
+            <div className="ai-generated-result">
+
+              <div className="ai-artifact-header">
+
+                {artifactType === "pdf" ? (
+                  <FileText size={22} />
+                ) : (
+                  <ImageIcon size={22} />
+                )}
+
+                <strong>
+                  {generatedArtifact.title}
+                </strong>
+
+                <button
+                  type="button"
+                  className="ai-artifact-close"
+                  onClick={() => {
+                    setGeneratedArtifact(null);
+                    setArtifactType(null);
+                  }}
+                  title="Close result"
+                >
+                  <X size={17} />
+                </button>
+
+              </div>
+
+              {/* Image preview */}
+
+              {artifactType === "image" && (
+                <img
+                  src={generatedArtifact.file_url}
+                  alt={generatedArtifact.title}
+                />
+              )}
+
+              {/* PDF preview link / Image open link */}
+
+              <a
+                href={generatedArtifact.file_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                download={
+                  artifactType === "pdf"
+                    ? "studymate-study-material.pdf"
+                    : undefined
+                }
+              >
+                <Download size={17} />
+
+                {artifactType === "pdf"
+                  ? "View / Download PDF"
+                  : "Open Generated Image"}
+              </a>
+
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
+
         </div>
 
-        {/* Message input */}
+        {/* =====================================
+            INPUT SECTION
+        ===================================== */}
+
         <div className="ai-input-section">
 
           <div className="ai-input-box">
@@ -444,10 +725,7 @@ const AIAssistant = () => {
               placeholder="Ask StudyMate AI anything..."
               rows={2}
               maxLength={10000}
-              disabled={
-                selectedConversation === null ||
-                isBusy
-              }
+              disabled={isBusy}
             />
 
             <button
@@ -461,7 +739,10 @@ const AIAssistant = () => {
               title="Send message"
             >
               {sendMutation.isPending ? (
-                <Loader2 size={19} className="ai-spin" />
+                <Loader2
+                  size={19}
+                  className="ai-spin"
+                />
               ) : (
                 <Send size={19} />
               )}
@@ -469,25 +750,99 @@ const AIAssistant = () => {
 
           </div>
 
-          <p>
-            Press Enter to send · Shift + Enter for a new line
-          </p>
+          {/* PDF and image generation buttons */}
+
+          <div className="ai-generation-actions">
+
+            <button
+              type="button"
+              onClick={handleGeneratePDF}
+              disabled={
+                !message.trim() ||
+                isBusy
+              }
+            >
+              {pdfMutation.isPending ? (
+                <Loader2
+                  size={16}
+                  className="ai-spin"
+                />
+              ) : (
+                <FileText size={16} />
+              )}
+
+              Generate PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={handleGenerateImage}
+              disabled={
+                !message.trim() ||
+                isBusy
+              }
+            >
+              {imageMutation.isPending ? (
+                <Loader2
+                  size={16}
+                  className="ai-spin"
+                />
+              ) : (
+                <ImageIcon size={16} />
+              )}
+
+              Generate Image
+            </button>
+
+          </div>
+
+          {/* Generation loading */}
+
+          {isGenerating && (
+            <div className="ai-generation-loading">
+
+              <Loader2
+                size={17}
+                className="ai-spin"
+              />
+
+              {pdfMutation.isPending
+                ? "Creating your PDF..."
+                : "Generating your image..."}
+
+            </div>
+          )}
+
+          {/* Generation error */}
+
+          {generationError && (
+            <div className="ai-error-box">
+              {generationError}
+            </div>
+          )}
+
+          {/* Other errors */}
 
           {createMutation.isError && (
             <div className="ai-error-box">
-              Could not create a conversation. Please try again.
+              {getErrorMessage(createMutation.error)}
             </div>
           )}
 
           {deleteMutation.isError && (
             <div className="ai-error-box">
-              Could not delete the conversation. Please try again.
+              {getErrorMessage(deleteMutation.error)}
             </div>
           )}
+
+          <p className="ai-input-hint">
+            Press Enter to send · Shift + Enter for a new line
+          </p>
 
         </div>
 
       </main>
+
     </div>
   );
 };

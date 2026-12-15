@@ -6,14 +6,25 @@ from urllib.parse import quote
 
 from django.conf import settings
 
-
 class AIServiceError(Exception):
     """Raised when the AI service cannot generate a response."""
 
-
-def generate_ai_response(messages):
+def generate_ai_response(
+    messages,
+    *,
+    system_instruction=None,
+    temperature=0.7,
+    max_output_tokens=2048,
+    response_mime_type=None,
+):
     """
     Generate an AI response using the Google Gemini API.
+
+    Optional parameters allow different AI tasks to customize
+    their system instructions, output length and response format.
+
+    Existing calls using generate_ai_response(messages)
+    will continue working.
     """
 
     api_key = getattr(settings, "GEMINI_API_KEY", None)
@@ -30,7 +41,8 @@ def generate_ai_response(messages):
         "gemini-2.5-flash-lite"
     )
 
-    # Convert Django chat messages into Gemini format.
+    # Convert messages into Gemini format.
+
     contents = []
 
     for message in messages:
@@ -39,7 +51,9 @@ def generate_ai_response(messages):
         content = message.get("content")
 
         if role not in ["user", "assistant"]:
-            raise AIServiceError("Invalid conversation message role.")
+            raise AIServiceError(
+                "Invalid conversation message role."
+            )
 
         if not isinstance(content, str) or not content.strip():
             continue
@@ -56,28 +70,42 @@ def generate_ai_response(messages):
         })
 
     if not contents:
-        raise AIServiceError("No valid messages were provided.")
+        raise AIServiceError(
+            "No valid messages were provided."
+        )
+
+    # Default system instruction for normal AI chat.
+
+    if system_instruction is None:
+        system_instruction = (
+            "You are StudyMate AI, a helpful educational "
+            "assistant. Help students understand concepts, "
+            "prepare for exams, summarize topics and improve "
+            "their learning. Give clear, accurate and "
+            "easy-to-understand answers."
+        )
+
+    # Build Gemini request payload.
 
     payload = {
         "systemInstruction": {
             "parts": [
-                {
-                    "text": (
-                        "You are StudyMate AI, a helpful educational "
-                        "assistant. Help students understand concepts, "
-                        "prepare for exams, summarize topics and improve "
-                        "their learning. Give clear, accurate and "
-                        "easy-to-understand answers."
-                    )
-                }
+                {"text": system_instruction}
             ]
         },
         "contents": contents,
         "generationConfig": {
-            "temperature": 0.7,
-            "maxOutputTokens": 2048
+            "temperature": temperature,
+            "maxOutputTokens": max_output_tokens,
         }
     }
+
+    # Optional JSON response mode.
+
+    if response_mime_type:
+        payload["generationConfig"]["responseMimeType"] = (
+            response_mime_type
+        )
 
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -95,7 +123,12 @@ def generate_ai_response(messages):
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+
+        with urllib.request.urlopen(
+            request,
+            timeout=90
+        ) as response:
+
             result = json.loads(
                 response.read().decode("utf-8")
             )
@@ -108,7 +141,17 @@ def generate_ai_response(messages):
                 "The request may have been blocked by a safety filter."
             )
 
-        parts = candidates[0].get(
+        candidate = candidates[0]
+
+        finish_reason = candidate.get("finishReason")
+
+        if finish_reason == "MAX_TOKENS":
+            raise AIServiceError(
+                "Gemini response was too long and got truncated. "
+                "Try generating fewer questions."
+            )
+
+        parts = candidate.get(
             "content", {}
         ).get("parts", [])
 
@@ -146,11 +189,13 @@ def generate_ai_response(messages):
         ) from error
 
     except (urllib.error.URLError, TimeoutError) as error:
+
         raise AIServiceError(
             "Could not connect to Gemini. Please try again."
         ) from error
 
     except (KeyError, IndexError, TypeError, ValueError) as error:
+
         raise AIServiceError(
             "Invalid response received from Gemini."
         ) from error

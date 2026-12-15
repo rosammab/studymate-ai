@@ -1,12 +1,14 @@
 
-from pathlib import Path
-
 import pymupdf
 from docx import Document
 
 
 MAX_EXTRACTED_TEXT_LENGTH = 2_000_000
 
+
+# -----------------------------------
+# PDF Text Extraction
+# -----------------------------------
 
 def extract_pdf_text(file_path):
 
@@ -20,18 +22,29 @@ def extract_pdf_text(file_path):
                     "Password-protected PDFs are not supported."
                 )
 
-            for page in pdf:
-                extracted_pages.append(
-                    page.get_text("text")
-                )
+            for page_number, page in enumerate(pdf, start=1):
+
+                page_text = page.get_text("text").strip()
+
+                if page_text:
+                    extracted_pages.append(
+                        f"Page {page_number}\n{page_text}"
+                    )
+
+    except ValueError:
+        raise
 
     except Exception as error:
         raise ValueError(
             f"Unable to read PDF file: {error}"
         )
 
-    return "\n".join(extracted_pages).strip()
+    return "\n\n".join(extracted_pages).strip()
 
+
+# -----------------------------------
+# DOCX Text Extraction
+# -----------------------------------
 
 def extract_docx_text(file_path):
 
@@ -42,6 +55,7 @@ def extract_docx_text(file_path):
 
         # Extract paragraphs
         for paragraph in document.paragraphs:
+
             text = paragraph.text.strip()
 
             if text:
@@ -49,7 +63,9 @@ def extract_docx_text(file_path):
 
         # Extract table contents
         for table in document.tables:
+
             for row in table.rows:
+
                 row_text = [
                     cell.text.strip()
                     for cell in row.cells
@@ -66,28 +82,39 @@ def extract_docx_text(file_path):
             f"Unable to read DOCX file: {error}"
         )
 
-    return "\n".join(extracted_content).strip()
+    return "\n\n".join(extracted_content).strip()
 
+
+# -----------------------------------
+# Document Text Extraction
+# -----------------------------------
 
 def extract_document_text(file_path, file_type):
 
+    file_type = file_type.lower()
+
     if file_type == "pdf":
+
         extracted_text = extract_pdf_text(file_path)
 
     elif file_type == "docx":
+
         extracted_text = extract_docx_text(file_path)
 
     else:
+
         raise ValueError(
             "Unsupported document format."
         )
 
     if not extracted_text:
+
         raise ValueError(
             "No readable text found. Scanned PDFs may require OCR."
         )
 
     if len(extracted_text) > MAX_EXTRACTED_TEXT_LENGTH:
+
         raise ValueError(
             "Extracted document text exceeds the allowed limit."
         )

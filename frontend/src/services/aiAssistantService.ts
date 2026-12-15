@@ -38,7 +38,7 @@ interface PaginatedResponse<T> {
 }
 
 // ==========================================
-// HELPER FUNCTION
+// HELPER FUNCTIONS
 // ==========================================
 
 function extractList<T>(
@@ -48,7 +48,29 @@ function extractList<T>(
     return data;
   }
 
-  return data.results ?? [];
+  return data?.results ?? [];
+}
+
+// Extract meaningful API error messages
+export function getAIErrorMessage(error: unknown): string {
+  const axiosError = error as {
+    response?: {
+      data?: {
+        error?: string;
+        detail?: string;
+        message?: string;
+      };
+    };
+    message?: string;
+  };
+
+  return (
+    axiosError.response?.data?.error ||
+    axiosError.response?.data?.detail ||
+    axiosError.response?.data?.message ||
+    axiosError.message ||
+    "Something went wrong. Please try again."
+  );
 }
 
 // ==========================================
@@ -107,6 +129,10 @@ export const sendMessage = async (
   conversationId: number,
   content: string
 ): Promise<SendMessageResponse> => {
+  if (!content.trim()) {
+    throw new Error("Please enter a message.");
+  }
+
   const response = await api.post<SendMessageResponse>(
     `/ai-assistant/conversations/${conversationId}/messages/`,
     {
@@ -124,6 +150,10 @@ export const sendMessage = async (
 export const generatePDF = async (
   prompt: string
 ): Promise<GeneratedArtifactResponse> => {
+  if (!prompt.trim()) {
+    throw new Error("Please enter a topic for PDF generation.");
+  }
+
   const response = await api.post<GeneratedArtifactResponse>(
     "/ai-assistant/generate-pdf/",
     {
@@ -141,11 +171,29 @@ export const generatePDF = async (
 export const generateImage = async (
   prompt: string
 ): Promise<GeneratedArtifactResponse> => {
+  if (!prompt.trim()) {
+    throw new Error("Please describe the image you want to generate.");
+  }
+
   const response = await api.post<GeneratedArtifactResponse>(
     "/ai-assistant/generate-image/",
     {
       prompt: prompt.trim(),
     }
+  );
+
+  return response.data;
+};
+
+// ==========================================
+// OPTIONAL: RESET GENERATION STATE SUPPORT
+// ==========================================
+
+export const getGeneratedArtifact = async (
+  artifactId: number
+): Promise<GeneratedArtifactResponse> => {
+  const response = await api.get<GeneratedArtifactResponse>(
+    `/ai-assistant/artifacts/${artifactId}/`
   );
 
   return response.data;

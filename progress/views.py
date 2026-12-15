@@ -64,14 +64,11 @@ class UserProgressAPIView(APIView):
 
 
 class DailyProgressAPIView(APIView):
-
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-
         try:
             days = int(request.query_params.get("days", 7))
-
         except (TypeError, ValueError):
             return Response(
                 {"error": "Days must be a valid integer."},
@@ -85,7 +82,6 @@ class DailyProgressAPIView(APIView):
             )
 
         today = timezone.localdate()
-
         start_date = today - timedelta(days=days - 1)
 
         activities = (
@@ -99,15 +95,33 @@ class DailyProgressAPIView(APIView):
                 activity_count=Count("id"),
                 total_count=Sum("count")
             )
-            .order_by("activity_date")
         )
+
+        activity_map = {
+            item["activity_date"]: item
+            for item in activities
+        }
+
+        daily_data = []
+
+        for day_offset in range(days):
+            current_date = start_date + timedelta(days=day_offset)
+            item = activity_map.get(current_date, {})
+
+            daily_data.append({
+                "activity_date": current_date,
+                "total_minutes": item.get("total_minutes") or 0,
+                "activity_count": item.get("activity_count") or 0,
+                "total_count": item.get("total_count") or 0,
+            })
 
         return Response({
             "days": days,
             "start_date": start_date,
             "end_date": today,
-            "activities": activities
+            "activities": daily_data
         })
+
 
 
 class ActivityBreakdownAPIView(APIView):

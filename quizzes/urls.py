@@ -1,3 +1,4 @@
+
 from django.urls import path
 from . import views
 
@@ -57,4 +58,10 @@ urlpatterns = [
         views.QuizAttemptDetailAPIView.as_view(),
         name="attempt-detail"
     ),
+
+   path(
+    "generate-ai/",
+    views.AIQuizGenerateAPIView.as_view(),
+    name="generate-ai-quiz"
+),
 ]
