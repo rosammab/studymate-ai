@@ -15,8 +15,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import api from "../../services/api";
-
 import {
   getNotifications,
   getUnreadNotificationCount,
@@ -31,16 +29,12 @@ export default function Topbar() {
 
   const queryClient = useQueryClient();
 
-  // Fetch unread notification count
-  const {
-    data: unreadCount = 0,
-  } = useQuery({
+  const { data: unreadCount = 0 } = useQuery({
     queryKey: ["unread-notification-count"],
     queryFn: getUnreadNotificationCount,
     refetchInterval: 30000,
   });
 
-  // Fetch notifications when dropdown is opened
   const {
     data: notifications = [],
     isLoading,
@@ -52,7 +46,6 @@ export default function Topbar() {
     refetchInterval: isOpen ? 30000 : false,
   });
 
-  // Refresh notification data
   const refreshNotifications = () => {
     void queryClient.invalidateQueries({
       queryKey: ["notifications"],
@@ -63,19 +56,16 @@ export default function Topbar() {
     });
   };
 
-  // Mark one notification as read
   const markReadMutation = useMutation({
     mutationFn: markNotificationAsRead,
     onSuccess: refreshNotifications,
   });
 
-  // Mark all notifications as read
   const markAllReadMutation = useMutation({
     mutationFn: markAllNotificationsAsRead,
     onSuccess: refreshNotifications,
   });
 
-  // Delete notification
   const deleteMutation = useMutation({
     mutationFn: deleteNotification,
     onSuccess: refreshNotifications,
@@ -107,7 +97,9 @@ export default function Topbar() {
     }
   };
 
-  const handleNotificationClick = (notification: NotificationItem) => {
+  const handleNotificationClick = (
+    notification: NotificationItem
+  ) => {
     if (!notification.is_read) {
       markReadMutation.mutate(notification.id);
     }
@@ -126,7 +118,6 @@ export default function Topbar() {
           <input placeholder="Search anything..." />
         </div>
 
-        {/* Notification button and dropdown */}
         <div className="notification-wrapper">
           <button
             type="button"
@@ -149,9 +140,7 @@ export default function Topbar() {
               <div className="notification-header">
                 <div>
                   <h3>Notifications</h3>
-                  <p>
-                    {unreadCount} unread notification(s)
-                  </p>
+                  <p>{unreadCount} unread notification(s)</p>
                 </div>
 
                 <button
@@ -179,7 +168,10 @@ export default function Topbar() {
               <div className="notification-list">
                 {isLoading ? (
                   <div className="notification-message">
-                    <Loader2 className="notification-spinner" size={22} />
+                    <Loader2
+                      className="notification-spinner"
+                      size={22}
+                    />
                     <p>Loading notifications...</p>
                   </div>
                 ) : isError ? (

@@ -291,7 +291,7 @@ export default function Quizzes() {
   const saveAIMutation = useMutation({
     mutationFn: saveAIQuiz,
 
-    onSuccess: async (data) => {
+   onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: ["quizzes"],
       });
@@ -304,25 +304,14 @@ export default function Quizzes() {
       setUploadFile(null);
       setErrorMessage("");
 
-      const savedQuiz: Quiz = {
-        id: data.quiz_id,
-        user: "",
-        title: data.title,
-        description: "",
-        creation_type: "ai",
-        source_document: data.source_document,
-        difficulty: data.difficulty,
-        question_count: data.question_count,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
+
 
       setSelectedQuiz(null);
       setMode("manage");
 
-      queryClient.invalidateQueries({
-        queryKey: ["quiz-details", data.quiz_id],
-      });
+      await queryClient.invalidateQueries({
+      queryKey: ["quizzes"],
+});
     },
 
     onError: (error: any) => {
@@ -949,13 +938,14 @@ const openQuiz = (quiz: Quiz) => {
                       className="quiz-option-editor"
                       key={optionIndex}
                     >
-                       <input
+                        <input
                           type="radio"
                           name={`correct-${questionIndex}`}
                           checked={option.is_correct}
-                          readOnly
-                          disabled
-                        />
+                          onChange={() =>
+                            updateCorrectAIOption(questionIndex, optionIndex)
+                          }
+                     />
 
                       <input
                         type="text"
